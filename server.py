@@ -849,6 +849,8 @@ class Dashboard:
         self.proc: asyncio.subprocess.Process | None = None
         self.logs: deque[str] = deque(maxlen=300)
         self._drain_task: asyncio.Task | None = None
+        self.restarts = 0
+        self._lock = asyncio.Lock()
 
     async def start(self):
         if self.proc and self.proc.returncode is None:
@@ -902,6 +904,20 @@ class Dashboard:
         except asyncio.TimeoutError:
             self.proc.kill()
             await self.proc.wait()
+
+    async def restart(self):
+        async with self._lock:
+            await self.stop()
+            self.restarts += 1
+            await self.start()
+
+    def status(self) -> dict:
+        running = bool(self.proc and self.proc.returncode is None)
+        return {
+            "state": "running" if running else "stopped",
+            "pid": self.proc.pid if running and self.proc else None,
+            "restarts": self.restarts,
+        }
 
 
 dash = Dashboard()
@@ -998,6 +1014,12 @@ async def api_gw_stop(request: Request):
 async def api_gw_restart(request: Request):
     if err := guard(request): return err
     asyncio.create_task(gw.restart())
+    return JSONResponse({"ok": True})
+
+
+async def api_dash_restart(request: Request):
+    if err := guard(request): return err
+    asyncio.create_task(dash.restart())
     return JSONResponse({"ok": True})
 
 
@@ -1448,6 +1470,7 @@ routes = [
     Route("/setup/api/gateway/start",           api_gw_start,        methods=["POST"]),
     Route("/setup/api/gateway/stop",            api_gw_stop,         methods=["POST"]),
     Route("/setup/api/gateway/restart",         api_gw_restart,      methods=["POST"]),
+    Route("/setup/api/dashboard/restart",       api_dash_restart,    methods=["POST"]),
     Route("/setup/api/config/reset",            api_config_reset,    methods=["POST"]),
     Route("/setup/api/pairing/pending",         api_pairing_pending),
     Route("/setup/api/pairing/approve",         api_pairing_approve, methods=["POST"]),
