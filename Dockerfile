@@ -76,7 +76,7 @@ db.close()"
 # tags (`vYYYY.M.D`) stopped at v2026.9.24. Never use `vX.Y.Z+canary.*`.
 # Use `main` only if you accept that every rebuild can pull arbitrary new
 # upstream commits.
-ARG HERMES_REF=v0.23.2
+ARG HERMES_REF=v0.23.6
 
 # tini = tiny init that we run as PID 1. Without it, hermes's grandchild
 # processes (MCP stdio servers, git, bun, browser daemons spawned by tools)
@@ -99,9 +99,10 @@ RUN apt-get update && \
 # Install hermes-agent (provides the `hermes` CLI) and pre-build its React
 # dashboard so `hermes dashboard` has nothing to build at runtime.
 #
-# [all] in v0.23.2 (unchanged since v0.21.7): cron, pty, mcp, uvloop, sms, acp,
+# [all] in v0.23.6 (unchanged since v0.21.7): cron, pty, mcp, uvloop, sms, acp,
 # google, web, youtube. v0.22.0 dropped the `langfuse` extra (catalog plugin);
-# not used here.
+# v0.23.6 dropped `dingtalk`, `google-meet` and `wecom` (Labs platforms left
+# core). None of them is used here.
 # Messaging platforms, TTS, and other heavy backends are still lazy-installed
 # by hermes at first use. We pre-install the ones this template actually uses
 # so first-message latency is instant. Extra `exa` stays mandatory: it is not
