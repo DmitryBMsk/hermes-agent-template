@@ -20,6 +20,18 @@ Deploy [Hermes Agent](https://github.com/NousResearch/hermes-agent) on [Railway]
 - **Basic Auth** — password-protected admin panel
 - **Reset Config** — one-click reset to start fresh
 
+## Persistent volume ownership
+
+The container runs as `hermes` (UID and GID 1000). An empty Docker named volume
+inherits ownership from the image. A volume from an earlier root deployment
+must be prepared while detached from the running service. Take a snapshot and
+verify a copy with its contents owned by 1000:1000 before deploying this image.
+Include hidden files and subdirectories in the ownership check. Preserve their
+access modes and verify secrets, hooks, SQLite state, the dashboard, and cron
+from the unprivileged process. Rehearse the rollback with the pre-change image
+and volume snapshot. Startup exits early if the mounted data directory is
+unwritable.
+
 ## Getting Started
 
 The easiest way to get started:

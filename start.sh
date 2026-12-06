@@ -1,6 +1,11 @@
 #!/bin/bash
 set -e
 
+if [ ! -w /data ] || { [ -d /data/.hermes ] && [ ! -w /data/.hermes ]; }; then
+    echo "[start.sh] Hermes cannot write to the mounted data volume as $(id -u):$(id -g)" >&2
+    exit 1
+fi
+
 # Mirror dashboard-ref-only's startup: create every directory hermes expects
 # and seed a default config.yaml if the volume is empty. Without these,
 # `hermes dashboard` endpoints that hit logs/, sessions/, cron/, etc. can fail
