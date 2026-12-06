@@ -75,15 +75,19 @@ if [ -d "$HERMES_HOME" ]; then
             fi
         fi
     done
-    while IFS= read -r -d '' entry; do
-        if [ -d "$entry" ]; then
-            if [ ! -r "$entry" ] || [ ! -w "$entry" ] || [ ! -x "$entry" ]; then
-                fail_unwritable "$entry"
-            fi
-        elif [ ! -r "$entry" ] || [ ! -w "$entry" ]; then
-            fail_unwritable "$entry"
+    # Verify writable append/update state files in active runtime directories without
+    # rejecting intentionally read-only Git objects (checkpoints/, workspace/.git) or symlinks.
+    for rt_dir in "$HERMES_HOME/logs" "$HERMES_HOME/sessions" "$HERMES_HOME/cron" "$HERMES_HOME/pairing" "$HERMES_HOME/jev"; do
+        if [ -d "$rt_dir" ]; then
+            while IFS= read -r -d '' rt_file; do
+                if [ ! -r "$rt_file" ] || [ ! -w "$rt_file" ]; then
+                    fail_unwritable "$rt_file"
+                fi
+            done < <(find "$rt_dir" -mindepth 1 -maxdepth 2 -type f -print0)
         fi
-    done < <(find "$HERMES_HOME" -mindepth 1 -xdev -print0)
+    done
+    bad_owned="$(find "$HERMES_HOME" -mindepth 1 -xdev \( ! -user "$(id -u)" -o \( -type d ! -perm -0700 \) \) -print -quit)"
+    [ -z "$bad_owned" ] || fail_unwritable "$bad_owned"
 fi
 
 # Create the private state root before seeding subdirs/secrets so an empty

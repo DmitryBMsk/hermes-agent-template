@@ -85,6 +85,28 @@ def test_partially_migrated_unwritable_state_fails_closed_with_path(tmp_path: Pa
     assert proc_log.returncode != 0
     assert str(agent_log) in proc_log.stderr
 
+    # Nested 0555 directory fails closed, while read-only Git objects and symlinks pass (#416).
+    nested_dir = hermes_dir / "memories" / "sub"
+    nested_dir.mkdir(parents=True, mode=0o700)
+    nested_dir.chmod(0o555)
+    proc_nested = _run_preflight(data_dir)
+    nested_dir.chmod(0o700)
+    assert proc_nested.returncode != 0
+    assert str(nested_dir) in proc_nested.stderr
+
+    git_obj = hermes_dir / "workspace" / ".git" / "objects" / "ab" / "1234"
+    git_obj.parent.mkdir(parents=True, mode=0o700)
+    git_obj.write_bytes(b"obj")
+    git_obj.chmod(0o444)
+    ckpt_idx = hermes_dir / "checkpoints" / "pack-abc.idx"
+    ckpt_idx.parent.mkdir(parents=True, mode=0o700)
+    ckpt_idx.write_bytes(b"idx")
+    ckpt_idx.chmod(0o444)
+    dangling = hermes_dir / "workspace" / "dangling-link"
+    dangling.symlink_to("/nonexistent/target")
+    proc_ro = _run_preflight(data_dir)
+    assert proc_ro.returncode == 0, proc_ro.stderr
+
 
 def test_write_env_enforces_private_modes(tmp_path: Path) -> None:
     hermes_dir = tmp_path / "nested" / ".hermes"
