@@ -75,6 +75,15 @@ if [ -d "$HERMES_HOME" ]; then
             fi
         fi
     done
+    while IFS= read -r -d '' entry; do
+        if [ -d "$entry" ]; then
+            if [ ! -r "$entry" ] || [ ! -w "$entry" ] || [ ! -x "$entry" ]; then
+                fail_unwritable "$entry"
+            fi
+        elif [ ! -r "$entry" ] || [ ! -w "$entry" ]; then
+            fail_unwritable "$entry"
+        fi
+    done < <(find "$HERMES_HOME" -mindepth 1 -xdev -print0)
 fi
 
 # Create the private state root before seeding subdirs/secrets so an empty
@@ -82,7 +91,9 @@ fi
 if [ ! -e "$HERMES_HOME" ]; then
     mkdir -m 0700 "$HERMES_HOME"
 fi
-chmod 0700 "$HERMES_HOME"
+if ! chmod 0700 "$HERMES_HOME" 2>/dev/null; then
+    fail_unwritable "$HERMES_HOME"
+fi
 
 # Mirror dashboard-ref-only's startup: create every directory hermes expects
 # and seed a default config.yaml if the volume is empty. Without these,

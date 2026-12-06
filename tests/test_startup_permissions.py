@@ -75,6 +75,16 @@ def test_partially_migrated_unwritable_state_fails_closed_with_path(tmp_path: Pa
     assert proc_dir.returncode != 0
     assert str(cron_dir) in proc_dir.stderr
 
+    logs_dir = hermes_dir / "logs"
+    logs_dir.mkdir(mode=0o700)
+    agent_log = logs_dir / "agent.log"
+    agent_log.write_text("boot\n", encoding="utf-8")
+    agent_log.chmod(0o444)
+    proc_log = _run_preflight(data_dir)
+    agent_log.chmod(0o600)
+    assert proc_log.returncode != 0
+    assert str(agent_log) in proc_log.stderr
+
 
 def test_write_env_enforces_private_modes(tmp_path: Path) -> None:
     hermes_dir = tmp_path / "nested" / ".hermes"
