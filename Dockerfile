@@ -163,7 +163,10 @@ COPY requirements.txt /app/requirements.txt
 RUN uv pip install --system --no-cache -r /app/requirements.txt && \
     python3 -c "import yaml, starlette, uvicorn, jinja2, multipart, httpx, websockets"
 
-RUN mkdir -p /data/.hermes
+RUN groupadd --gid 1000 hermes && \
+    useradd --uid 1000 --gid hermes --home-dir /data --no-create-home hermes && \
+    install -d -m 0755 -o hermes -g hermes /data && \
+    install -d -m 0700 -o hermes -g hermes /data/.hermes
 
 COPY server.py /app/server.py
 COPY templates/ /app/templates/
@@ -188,5 +191,6 @@ ENV HERMES_TUI_DIR=/opt/hermes-agent/ui-tui
 # tini wraps start.sh so it runs as PID 1's child instead of as PID 1 itself.
 # `-g` propagates signals to the whole process group so `docker stop` /
 # Railway's SIGTERM cleanly terminates the entire tree, not just start.sh.
+USER hermes:hermes
 ENTRYPOINT ["/usr/bin/tini", "-g", "--"]
 CMD ["/app/start.sh"]

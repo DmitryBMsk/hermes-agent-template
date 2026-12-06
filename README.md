@@ -20,6 +20,58 @@ Deploy [Hermes Agent](https://github.com/NousResearch/hermes-agent) on [Railway]
 - **Basic Auth** — password-protected admin panel
 - **Reset Config** — one-click reset to start fresh
 
+## Persistent volume ownership
+
+The container runs as `hermes` (UID and GID 1000). An empty Docker named volume
+inherits ownership from the image. Railway mounts storage after the image has
+been built, so verify the mounted path before starting Hermes. A fresh Railway
+volume may require the same preparation as a volume from a root deployment.
+
+1. Rehearse with a separate Railway service and a new volume or an isolated
+   snapshot copy. Because `server.py` auto-starts `hermes gateway` as soon as
+   `.env` / `config.yaml` is complete, isolate the snapshot copy **before** its
+   first boot with `hermes`: in the temporary `sleep infinity` maintenance pod
+   below (before deploying Hermes against the copy), remove or replace
+   production channel credentials in `/data/.hermes/.env` (such as
+   `TELEGRAM_BOT_TOKEN`), disable or replace live entries in
+   `/data/.hermes/cron/jobs.json`, and disable outbound production hooks so the
+   rehearsal service cannot start a second Telegram consumer or repeat live
+   cron actions. Use dedicated test credentials and a harmless cron job for
+   smoke testing.
+2. For volume preparation, use a temporary Railway deployment from a neutral
+   Debian image with no repository configuration or public domain. Set
+   `RAILWAY_RUN_UID=0`, `sleep infinity` and no HTTP health check. Verify
+   the effective start command before attaching the intended volume at
+   `/data`. The Hermes repository's `railway.toml` takes precedence over
+   dashboard commands, so use the neutral image as the deployment source.
+   For an existing service, stop the old writer and take a recoverable
+   snapshot before replacing the deployment.
+3. In a shell on that idle deployment, verify the device and path before
+   changing ownership. Keep file modes and symlink targets intact.
+
+   ```sh
+   set -eu
+   mountpoint -q /data
+   test "$(id -u)" -eq 0
+   find /data -xdev -exec chown -h 1000:1000 {} +
+   mismatch=$(find /data -xdev \( ! -uid 1000 -o ! -gid 1000 \) -print -quit)
+   test -z "$mismatch" || { printf "%s\n" "$mismatch" >&2; exit 1; }
+   ```
+
+4. Explicitly restore the Hermes repository/image deployment source (and normal
+   start command / health check), remove `RAILWAY_RUN_UID`, and deploy the
+   candidate. Verify the live gateway and a terminal tool call run as UID 1000.
+   Check SQLite writes, a harmless cron run, the dashboard and the test channel.
+   An HTTP `/health` 200 alone can also mean the gateway failed or is stopped.
+5. For rollback, restore the previous image together with the pre-change volume
+   snapshot. Note that restoring a pre-cutover snapshot discards state written
+   after cutover unless exported first; roll-forward after running a root
+   image requires checking ownership again. Rehearse both directions on an
+   isolated copy before changing production.
+
+[Railway volume reference](https://docs.railway.com/volumes/reference#caveats)
+· [Railway configuration precedence](https://docs.railway.com/config-as-code/reference)
+
 ## Getting Started
 
 The easiest way to get started:
