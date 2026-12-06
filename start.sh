@@ -1,6 +1,11 @@
 #!/bin/bash
 set -e
 
+if [ "$(id -u)" -eq 0 ]; then
+    echo "[start.sh] Refusing to start Hermes as root. Remove the runtime UID override." >&2
+    exit 1
+fi
+
 if [ ! -w /data ] || { [ -d /data/.hermes ] && [ ! -w /data/.hermes ]; }; then
     echo "[start.sh] Hermes cannot write to the mounted data volume as $(id -u):$(id -g)" >&2
     exit 1

@@ -31,19 +31,24 @@ volume may require the same preparation as a volume from a root deployment.
    snapshot copy. Before the copy can start, remove production channel
    credentials and disable copied cron jobs and hooks. Use test integrations
    for the application smoke test.
-2. For volume preparation, run a temporary Railway deployment with
-   `RAILWAY_RUN_UID=0`, start command `sleep infinity` and no HTTP health check.
-   It must mount the intended volume at `/data` and must never start Hermes.
+2. For volume preparation, use a temporary Railway deployment from a neutral
+   Debian image with no repository configuration or public domain. Set
+   `RAILWAY_RUN_UID=0`, `sleep infinity` and no HTTP health check. Verify
+   the effective start command before attaching the intended volume at
+   `/data`. The Hermes repository's `railway.toml` takes precedence over
+   dashboard commands, so use the neutral image as the deployment source.
    For an existing service, stop the old writer and take a recoverable
    snapshot before replacing the deployment.
 3. In a shell on that idle deployment, verify the device and path before
    changing ownership. Keep file modes and symlink targets intact.
 
    ```sh
-   mountpoint -q /data && test "$(id -u)" -eq 0 || exit 1
+   set -eu
+   mountpoint -q /data
+   test "$(id -u)" -eq 0
    find /data -xdev -exec chown -h 1000:1000 {} +
-   test -z "$(find /data -xdev ! -uid 1000 -print -quit)"
-   test -z "$(find /data -xdev ! -gid 1000 -print -quit)"
+   mismatch=$(find /data -xdev \( ! -uid 1000 -o ! -gid 1000 \) -print -quit)
+   test -z "$mismatch" || { printf "%s\n" "$mismatch" >&2; exit 1; }
    ```
 
 4. Restore the normal start command and health check, remove
@@ -57,6 +62,7 @@ volume may require the same preparation as a volume from a root deployment.
    production.
 
 [Railway volume reference](https://docs.railway.com/volumes/reference#caveats)
+· [Railway configuration precedence](https://docs.railway.com/config-as-code/reference)
 
 ## Getting Started
 
