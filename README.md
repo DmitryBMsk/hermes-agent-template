@@ -23,14 +23,40 @@ Deploy [Hermes Agent](https://github.com/NousResearch/hermes-agent) on [Railway]
 ## Persistent volume ownership
 
 The container runs as `hermes` (UID and GID 1000). An empty Docker named volume
-inherits ownership from the image. A volume from an earlier root deployment
-must be prepared while detached from the running service. Take a snapshot and
-verify a copy with its contents owned by 1000:1000 before deploying this image.
-Include hidden files and subdirectories in the ownership check. Preserve their
-access modes and verify secrets, hooks, SQLite state, the dashboard, and cron
-from the unprivileged process. Rehearse the rollback with the pre-change image
-and volume snapshot. Startup exits early if the mounted data directory is
-unwritable.
+inherits ownership from the image. Railway mounts storage after the image has
+been built, so verify the mounted path before starting Hermes. A fresh Railway
+volume may require the same preparation as a volume from a root deployment.
+
+1. Rehearse with a separate Railway service and a new volume or an isolated
+   snapshot copy. Before the copy can start, remove production channel
+   credentials and disable copied cron jobs and hooks. Use test integrations
+   for the application smoke test.
+2. For volume preparation, run a temporary Railway deployment with
+   `RAILWAY_RUN_UID=0`, start command `sleep infinity` and no HTTP health check.
+   It must mount the intended volume at `/data` and must never start Hermes.
+   For an existing service, stop the old writer and take a recoverable
+   snapshot before replacing the deployment.
+3. In a shell on that idle deployment, verify the device and path before
+   changing ownership. Keep file modes and symlink targets intact.
+
+   ```sh
+   mountpoint -q /data && test "$(id -u)" -eq 0 || exit 1
+   find /data -xdev -exec chown -h 1000:1000 {} +
+   test -z "$(find /data -xdev ! -uid 1000 -print -quit)"
+   test -z "$(find /data -xdev ! -gid 1000 -print -quit)"
+   ```
+
+4. Restore the normal start command and health check, remove
+   `RAILWAY_RUN_UID`, and deploy the candidate. Verify the live gateway and a
+   terminal call run as UID 1000. Check SQLite writes, a harmless cron run,
+   the dashboard and the test channel. An HTTP 200 alone can also mean the
+   gateway is stopped.
+5. For rollback restore the previous image together with the pre-change volume
+   snapshot. Roll-forward after running a root image requires checking
+   ownership again. Rehearse both directions on a copy before changing
+   production.
+
+[Railway volume reference](https://docs.railway.com/volumes/reference#caveats)
 
 ## Getting Started
 
